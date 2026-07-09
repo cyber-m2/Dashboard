@@ -1,0 +1,1236 @@
+<!DOCTYPE html>
+<!-- ============================================================
+  HVAC DASHBOARD OPERACIONAL
+============================================================ -->
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>HVAC Dashboard — Controle de Acionamento</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=Exo+2:wght@300;400;500;600&display=swap');
+
+:root{
+  --bg:#070d1a;--card:#0d1a2e;--card2:#0a1525;--brd:#1a3a5c;--brd2:#1e4a72;
+  --cyan:#00e5ff;--green:#39ff14;--yellow:#ffd700;--orange:#ff8c00;--red:#ff2244;
+  --blue:#2979ff;--purple:#cc44ff;--teal:#00bfa5;
+  --txt:#c8d8e8;--dim:#6a8aaa;--w:#ffffff;
+  --shadow:rgba(0,0,0,.5);
+}
+body.light{
+  --bg:#f0f4fa;--card:#ffffff;--card2:#e8eef8;--brd:#c0d0e8;--brd2:#90b0d8;
+  --txt:#1a2a3a;--dim:#607080;--w:#000000;--shadow:rgba(0,0,0,.15);
+}
+body.light .main-nav{background:#e8eef8;}
+body.light .kpi-card::after{color:#2979ff;}
+body.light table.tbl th{background:rgba(0,100,200,.08);}
+
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;}
+body{background:var(--bg);color:var(--txt);font-family:'Exo 2',sans-serif;font-size:12px;
+  background-image:radial-gradient(ellipse at 10% 0%,rgba(0,100,200,.07) 0%,transparent 60%),
+  radial-gradient(ellipse at 90% 100%,rgba(0,200,150,.05) 0%,transparent 60%);
+  transition:background .3s,color .3s;}
+
+.loading{position:fixed;inset:0;background:rgba(7,13,26,.9);z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;transition:opacity .3s;pointer-events:none;}
+.loading.hide{opacity:0;}
+.spin{width:40px;height:40px;border:3px solid var(--brd);border-top-color:var(--cyan);border-radius:50%;animation:spin .8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.loading-txt{font-family:'Rajdhani',sans-serif;font-size:13px;color:var(--cyan);letter-spacing:3px;}
+
+.main-nav{display:flex;align-items:center;gap:4px;padding:6px 8px 0;position:sticky;top:0;z-index:100;background:var(--bg);border-bottom:1px solid var(--brd);margin-bottom:8px;flex-wrap:wrap;}
+.nav-btn{font-family:'Rajdhani',sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;padding:7px 16px;border-radius:6px 6px 0 0;border:1px solid var(--brd);border-bottom:none;color:var(--dim);background:var(--card2);cursor:pointer;transition:all .2s;white-space:nowrap;}
+.nav-btn:hover{color:var(--txt);background:var(--card);}
+.nav-btn.active{color:var(--cyan);background:var(--card);border-color:var(--brd2);border-bottom:2px solid var(--cyan);}
+.nav-logo{font-family:'Rajdhani',sans-serif;font-size:16px;font-weight:700;color:var(--cyan);letter-spacing:3px;margin-right:10px;flex-shrink:0;}
+.nav-right{margin-left:auto;display:flex;align-items:center;gap:8px;flex-shrink:0;}
+.theme-btn{width:30px;height:16px;border-radius:8px;background:var(--brd);border:none;cursor:pointer;position:relative;transition:background .2s;flex-shrink:0;}
+.theme-btn::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--dim);transition:all .2s;}
+body.light .theme-btn{background:var(--cyan);}
+body.light .theme-btn::after{left:calc(100% - 14px);background:var(--w);}
+
+.page{display:none;padding:0 8px 8px;}
+.page.active{display:block;}
+
+.toolbar{display:flex;align-items:center;gap:6px;background:var(--card2);border:1px solid var(--brd2);border-radius:8px;padding:6px 12px;margin-bottom:8px;flex-wrap:wrap;}
+.tbtn{display:flex;align-items:center;gap:5px;font-family:'Rajdhani',sans-serif;font-size:11px;font-weight:700;letter-spacing:1px;padding:5px 12px;border-radius:5px;border:1px solid;cursor:pointer;transition:all .2s;background:transparent;white-space:nowrap;}
+.tbtn.edit{border-color:var(--cyan);color:var(--cyan);}      .tbtn.edit:hover,.tbtn.edit.on{background:rgba(0,229,255,.1);}
+.tbtn.exp {border-color:var(--green);color:var(--green);}    .tbtn.exp:hover{background:rgba(57,255,20,.1);}
+.tbtn.imp {border-color:var(--yellow);color:var(--yellow);}  .tbtn.imp:hover{background:rgba(255,215,0,.1);}
+.tbtn.sync{border-color:var(--teal);color:var(--teal);}      .tbtn.sync:hover{background:rgba(0,191,165,.1);}
+.tbtn.guide{border-color:var(--purple);color:var(--purple);} .tbtn.guide:hover{background:rgba(204,68,255,.1);}
+.tbtn.pdf{border-color:var(--orange);color:var(--orange);}   .tbtn.pdf:hover{background:rgba(255,140,0,.1);}
+.tbtn-dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0;}
+.tsep{width:1px;height:20px;background:var(--brd);flex-shrink:0;}
+.save-st{margin-left:auto;font-size:9px;color:var(--dim);display:flex;align-items:center;gap:5px;letter-spacing:1px;}
+.save-dot{width:5px;height:5px;border-radius:50%;background:var(--green);}
+.save-dot.dirty{background:var(--yellow);animation:blk 1.2s infinite;}
+@keyframes blk{50%{opacity:.2;}}
+.sync-tag{font-size:9px;background:rgba(0,191,165,.1);border:1px solid var(--teal);border-radius:4px;padding:2px 7px;color:var(--teal);letter-spacing:1px;white-space:nowrap;}
+
+[contenteditable="true"]{outline:none;cursor:text;border-radius:3px;display:inline-block;transition:background .15s;}
+[contenteditable="true"]:hover{background:rgba(0,229,255,.08);}
+[contenteditable="true"]:focus{background:rgba(0,229,255,.12);box-shadow:0 0 0 1.5px rgba(0,229,255,.4);}
+
+.hdr{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(135deg,var(--card) 0%,var(--card2) 100%);border:1px solid var(--brd2);border-radius:8px;padding:10px 18px;margin-bottom:8px;flex-wrap:wrap;gap:8px;}
+.hdr-l{display:flex;align-items:center;gap:12px;}
+.hdr-ico{font-size:32px;filter:drop-shadow(0 0 8px var(--cyan));}
+.hdr-t h1{font-family:'Rajdhani',sans-serif;font-size:22px;font-weight:700;color:var(--w);letter-spacing:2px;line-height:1;text-shadow:0 0 16px rgba(0,229,255,.3);}
+.hdr-t h2{font-family:'Rajdhani',sans-serif;font-size:13px;color:var(--cyan);letter-spacing:3px;}
+.hdr-r{display:flex;border:1px solid var(--brd);border-radius:6px;overflow:hidden;flex-wrap:wrap;}
+.hdr-info{display:flex;align-items:center;gap:8px;padding:6px 14px;border-right:1px solid var(--brd);}
+.hdr-info:last-child{border-right:none;}
+.hdr-info-ico{font-size:15px;color:var(--cyan);}
+.hdr-info-txt label{display:block;font-size:9px;color:var(--dim);letter-spacing:2px;text-transform:uppercase;}
+.hdr-info-txt span{font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:700;color:var(--w);letter-spacing:1px;}
+.turno-sel{font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:700;color:var(--w);letter-spacing:1px;background:transparent;border:none;outline:none;cursor:pointer;appearance:none;}
+.turno-sel option{background:var(--card);}
+
+.sec{background:var(--card);border:1px solid var(--brd);border-radius:8px;padding:10px 12px;margin-bottom:8px;}
+.sec-title{display:flex;align-items:center;gap:8px;font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:700;color:var(--w);letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;flex-wrap:wrap;}
+.sec-title .ico{color:var(--cyan);font-size:15px;}
+.sec-badge{font-size:9px;background:rgba(0,229,255,.1);border:1px solid rgba(0,229,255,.3);border-radius:4px;padding:2px 8px;color:var(--cyan);letter-spacing:1px;margin-left:auto;}
+
+.eq-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;}
+@media(max-width:768px){.eq-grid{grid-template-columns:repeat(2,1fr);}}
+.eq-card{background:var(--card2);border-radius:6px;padding:10px;position:relative;overflow:hidden;}
+.eq-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;}
+.eq-card.bags::before{background:var(--green)}.eq-card.bagp::before{background:var(--blue)}.eq-card.bac::before{background:var(--yellow)}.eq-card.ch1::before{background:var(--teal)}.eq-card.ch2::before{background:var(--purple)}
+.eq-hdr{display:flex;align-items:center;gap:7px;margin-bottom:8px;}
+.eq-ico{font-size:18px;}
+.eq-name{font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:700;letter-spacing:1px;}
+.bags .eq-name{color:var(--green)}.bagp .eq-name{color:var(--blue)}.bac .eq-name{color:var(--yellow)}.ch1 .eq-name{color:var(--teal)}.ch2 .eq-name{color:var(--purple)}
+.eq-body{display:flex;align-items:center;gap:8px;}
+.donut-w{position:relative;width:72px;height:72px;flex-shrink:0;cursor:pointer;}
+.donut-lbl{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;line-height:1.1;}
+.donut-lbl .fr{font-family:'Rajdhani',sans-serif;font-size:12px;font-weight:700;color:var(--w);}
+.donut-lbl .sub{font-size:8px;color:var(--dim);letter-spacing:1px;}
+.eq-stats{flex:1;min-width:0;}
+.st-row{display:flex;flex-direction:column;margin-bottom:4px;}
+.st-val{font-family:'Rajdhani',sans-serif;font-size:18px;font-weight:700;line-height:1;}
+.st-lbl{font-size:9px;letter-spacing:1.5px;font-weight:600;}
+.eq-tot{text-align:center;font-size:9px;color:var(--dim);margin-top:4px;border-top:1px solid var(--brd);padding-top:4px;}
+.ec-btn{background:rgba(255,255,255,.04);border:1px solid var(--brd);border-radius:3px;color:var(--dim);width:16px;height:16px;font-size:12px;cursor:pointer;display:none;align-items:center;justify-content:center;transition:all .15s;}
+.ec-btn:hover{border-color:var(--cyan);color:var(--cyan);}
+body.editing .ec-btn{display:inline-flex;}
+
+.acion-sec{background:var(--card);border:1px solid var(--brd);border-radius:8px;padding:10px 12px;margin-bottom:8px;}
+.acion-grid{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;}
+.pump-btn{font-family:'Rajdhani',sans-serif;font-size:10px;font-weight:700;letter-spacing:.5px;padding:4px 8px;border-radius:4px;border:1px solid var(--brd);background:var(--card2);color:var(--dim);cursor:pointer;transition:all .15s;user-select:none;}
+.pump-btn.bags-t{border-color:#39ff1440;}  .pump-btn.active.bags-t{background:rgba(57,255,20,.15);border-color:var(--green);color:var(--green);box-shadow:0 0 6px rgba(57,255,20,.2);}
+.pump-btn.bagp-t{border-color:#2979ff40;}  .pump-btn.active.bagp-t{background:rgba(41,121,255,.15);border-color:var(--blue);color:var(--blue);box-shadow:0 0 6px rgba(41,121,255,.2);}
+.pump-btn.bac-t{border-color:#ffd70040;}   .pump-btn.active.bac-t{background:rgba(255,215,0,.15);border-color:var(--yellow);color:var(--yellow);box-shadow:0 0 6px rgba(255,215,0,.2);}
+.pump-btn.ta-t{border-color:#ff8c0040;}    .pump-btn.active.ta-t{background:rgba(255,140,0,.15);border-color:var(--orange);color:var(--orange);box-shadow:0 0 6px rgba(255,140,0,.2);}
+.pump-btn.ur-t{border-color:#9e9e9e40;}    .pump-btn.active.ur-t{background:rgba(158,158,158,.15);border-color:#9e9e9e;color:#9e9e9e;}
+.pump-btn.ch1-t{border-color:#00bfa540;}   .pump-btn.active.ch1-t{background:rgba(0,191,165,.15);border-color:var(--teal);color:var(--teal);box-shadow:0 0 6px rgba(0,191,165,.2);}
+.pump-btn.ch2-t{border-color:#cc44ff40;}   .pump-btn.active.ch2-t{background:rgba(204,68,255,.15);border-color:var(--purple);color:var(--purple);box-shadow:0 0 6px rgba(204,68,255,.2);}
+.acion-sep{width:1px;height:18px;background:var(--brd);margin:0 2px;flex-shrink:0;align-self:center;}
+.grp-lbl{font-size:9px;font-weight:700;letter-spacing:2px;color:var(--dim);text-transform:uppercase;align-self:center;white-space:nowrap;flex-shrink:0;}
+.acion-sum{display:flex;align-items:center;gap:10px;padding:5px 10px;background:var(--card2);border-radius:6px;border:1px solid var(--brd);flex-wrap:wrap;}
+.as-val{font-family:'Rajdhani',sans-serif;font-size:16px;font-weight:700;}
+.as-lbl{font-size:9px;color:var(--dim);letter-spacing:1px;text-transform:uppercase;}
+.as-sep{width:1px;height:16px;background:var(--brd);}
+.acion-hint{margin-left:auto;font-size:9px;color:var(--dim);}
+
+.main-grid{display:grid;grid-template-columns:1fr 255px;gap:8px;margin-bottom:8px;}
+@media(max-width:1100px){.main-grid{grid-template-columns:1fr;}}
+
+.bomba-sec{background:var(--card);border:1px solid var(--brd);border-radius:8px;padding:10px 12px;overflow-x:auto;}
+table.tbl{width:100%;border-collapse:collapse;font-size:11px;}
+table.tbl th{background:rgba(0,100,180,.15);color:var(--dim);font-size:9px;font-weight:600;letter-spacing:1px;text-transform:uppercase;padding:5px;text-align:center;border-bottom:1px solid var(--brd);white-space:nowrap;}
+table.tbl th:first-child,table.tbl th:nth-child(2){text-align:left;}
+table.tbl td{padding:4px 5px;text-align:center;border-bottom:1px solid rgba(26,58,92,.3);white-space:nowrap;}
+table.tbl td:first-child{text-align:left;font-weight:600;font-size:11px;}
+table.tbl td:nth-child(2){text-align:left;}
+table.tbl tr:hover td{background:rgba(0,100,180,.07);}
+.ss{font-size:11px;font-weight:700;background:transparent;border:none;outline:none;cursor:pointer;appearance:none;padding:0;}
+.ss.on{color:var(--green)}.ss.off{color:var(--red)}.ss.at{color:var(--yellow)}
+.ss option{background:var(--card);}
+.tw{color:var(--yellow);font-weight:700}.th{color:#ff6600;font-weight:700}
+.lgd{display:flex;gap:10px;margin-top:5px;font-size:9px;flex-wrap:wrap;}
+.lgd-i{display:flex;align-items:center;gap:3px;}
+.dot{width:7px;height:7px;border-radius:50%;}
+
+.distrib-sec{background:var(--card);border:1px solid var(--brd);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;}
+.dnt-center{display:flex;justify-content:center;}
+.dnt-big{position:relative;width:92px;height:92px;}
+.dnt-big-lbl{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;}
+.dnt-big-lbl .tw2{font-size:8px;color:var(--dim);letter-spacing:1px;display:block;}
+.dnt-big-lbl .tn{font-family:'Rajdhani',sans-serif;font-size:19px;font-weight:700;color:var(--w);display:block;line-height:1;}
+.dnt-big-lbl .ts{font-size:7px;color:var(--dim);letter-spacing:1px;display:block;}
+.di{display:flex;align-items:center;justify-content:space-between;padding:2px 0;border-bottom:1px solid rgba(26,58,92,.3);font-size:10px;gap:4px;}
+.di:last-child{border-bottom:none;}
+.di-l{display:flex;align-items:center;gap:5px;flex:1;min-width:0;}
+.di-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.di-pct{font-family:'Rajdhani',sans-serif;font-weight:700;color:var(--cyan);font-size:11px;flex-shrink:0;}
+.bar-wrap{margin-top:2px;}
+.bar-title{font-size:9px;color:var(--dim);text-transform:uppercase;letter-spacing:1px;margin-bottom:3px;font-weight:600;}
+.bar-chart{display:flex;align-items:flex-end;gap:4px;height:55px;}
+.bar-col{display:flex;flex-direction:column;align-items:center;gap:2px;flex:1;}
+.bar-v{font-family:'Rajdhani',sans-serif;font-size:10px;font-weight:700;color:var(--w);}
+.bar-b{width:100%;border-radius:3px 3px 0 0;transition:height .4s;}
+.bar-l{font-size:7px;color:var(--dim);text-align:center;line-height:1.1;text-transform:uppercase;}
+
+.alt-sec{background:#100408;border:1px solid #5a0000;border-radius:8px;padding:10px 12px;}
+body.light .alt-sec{background:#fff5f5;border-color:#ffcccc;}
+.alt-hdr{display:flex;align-items:center;gap:7px;margin-bottom:6px;}
+.alt-title{font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:700;color:var(--red);letter-spacing:2px;}
+.alt-filter{display:flex;gap:4px;margin-bottom:6px;flex-wrap:wrap;}
+.af-btn{font-family:'Rajdhani',sans-serif;font-size:9px;font-weight:700;padding:3px 8px;border-radius:3px;border:1px solid var(--brd);color:var(--dim);background:transparent;cursor:pointer;transition:all .2s;}
+.af-btn.active{border-color:var(--red);color:var(--red);background:rgba(255,34,68,.08);}
+.alt-card{border-radius:5px;padding:5px 8px;margin-bottom:4px;border-left:3px solid;position:relative;}
+.alt-card.temp{background:rgba(255,60,0,.08);border-color:#ff3c00;}
+.alt-card.volt{background:rgba(255,215,0,.08);border-color:var(--yellow);}
+.alt-card.stop{background:rgba(200,0,50,.08);border-color:var(--red);}
+.alt-card.mec{background:rgba(100,100,255,.08);border-color:#6666ff;}
+.alt-del{position:absolute;top:3px;right:5px;background:none;border:none;color:var(--dim);cursor:pointer;font-size:11px;opacity:0;transition:opacity .15s;}
+.alt-card:hover .alt-del{opacity:1;} .alt-del:hover{color:var(--red);}
+.alt-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:2px;gap:4px;}
+.alt-name{font-family:'Rajdhani',sans-serif;font-size:11px;font-weight:700;color:var(--w);}
+.alt-time{font-size:9px;color:var(--dim);white-space:nowrap;}
+.alt-desc{font-size:9px;color:var(--dim);}
+.alt-tot{margin-top:5px;font-size:10px;color:var(--dim);border-top:1px solid rgba(90,0,0,.3);padding-top:4px;}
+.alt-tot span{font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:700;color:var(--red);}
+.add-alt-btn{width:100%;background:rgba(255,34,68,.06);border:1px dashed rgba(90,0,0,.4);border-radius:5px;color:var(--dim);font-size:10px;padding:4px;cursor:pointer;transition:all .2s;text-align:center;margin-bottom:5px;display:block;font-family:'Exo 2',sans-serif;}
+.add-alt-btn:hover{border-color:var(--red);color:var(--red);}
+
+.horim-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:6px;}
+@media(max-width:768px){.horim-grid{grid-template-columns:repeat(2,1fr);}}
+.hcard{background:var(--card2);border:1px solid var(--brd);border-radius:6px;padding:8px 10px;}
+.hcard-name{font-family:'Rajdhani',sans-serif;font-size:12px;font-weight:700;margin-bottom:4px;}
+.hrow{display:flex;align-items:center;justify-content:space-between;margin-bottom:3px;}
+.hlbl{font-size:9px;color:var(--dim);letter-spacing:1px;text-transform:uppercase;}
+.hinput{background:rgba(0,229,255,.05);border:1px solid var(--brd);border-radius:3px;color:var(--txt);font-family:'Rajdhani',sans-serif;font-size:12px;font-weight:600;padding:2px 5px;width:74px;outline:none;text-align:center;transition:border-color .2s;}
+.hinput:focus{border-color:var(--cyan);}
+.hval{font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:700;color:var(--cyan);}
+.hacum{font-family:'Rajdhani',sans-serif;font-size:11px;color:var(--teal);}
+.hbar{height:4px;background:var(--bg);border-radius:2px;margin-top:4px;overflow:hidden;}
+.hbar-fill{height:100%;border-radius:2px;transition:width .5s;}
+
+.kpi-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px;}
+@media(max-width:768px){.kpi-grid{grid-template-columns:repeat(2,1fr);}}
+.kpi-card{background:var(--card2);border-radius:6px;padding:10px;border:1px solid var(--brd);position:relative;cursor:default;}
+.kpi-card::after{content:'AUTO';position:absolute;top:4px;right:5px;font-size:7px;color:var(--cyan);letter-spacing:1px;opacity:.5;}
+.kpi-card[title]:hover::before{content:attr(title);position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--brd2);border-radius:4px;padding:4px 8px;font-size:10px;color:var(--txt);white-space:nowrap;z-index:10;pointer-events:none;}
+.kpi-top{display:flex;align-items:center;gap:6px;margin-bottom:3px;}
+.kpi-ico{font-size:17px;}
+.kpi-val{font-family:'Rajdhani',sans-serif;font-size:22px;font-weight:700;line-height:1;}
+.kpi-lbl{font-size:9px;color:var(--dim);letter-spacing:1.5px;text-transform:uppercase;font-weight:600;}
+.kpi-sub{font-size:9px;color:var(--dim);margin-top:2px;}
+.kpi-trnd{font-size:9px;margin-top:2px;color:var(--dim);}
+.spark{height:24px;margin-top:3px;}
+
+.atabs{display:flex;gap:4px;margin-bottom:8px;border-bottom:1px solid var(--brd);padding-bottom:4px;flex-wrap:wrap;}
+.atab{font-family:'Rajdhani',sans-serif;font-size:11px;font-weight:700;letter-spacing:1px;padding:4px 10px;border-radius:4px;border:1px solid var(--brd);color:var(--dim);cursor:pointer;transition:all .2s;background:transparent;}
+.atab.active{border-color:var(--cyan);color:var(--cyan);background:rgba(0,229,255,.07);}
+.apanel{display:none;} .apanel.active{display:block;}
+table.mt th{background:rgba(0,100,180,.12);color:var(--dim);font-size:9px;font-weight:600;text-transform:uppercase;padding:5px 8px;text-align:center;border-bottom:1px solid var(--brd);}
+table.mt th:first-child{text-align:left;}
+table.mt td{padding:5px 8px;text-align:center;border-bottom:1px solid rgba(26,58,92,.3);}
+table.mt td:first-child{text-align:left;font-weight:500;}
+table.mt tr:hover td{background:rgba(0,100,180,.06);}
+.mg{color:var(--green);font-weight:700}.mw{color:var(--yellow);font-weight:700}.mb2{color:var(--red);font-weight:700}
+
+.footer{display:flex;align-items:center;gap:8px;padding:5px 10px;margin-top:6px;font-size:9px;color:var(--dim);border-top:1px solid var(--brd);flex-wrap:wrap;}
+.fdot{width:5px;height:5px;border-radius:50%;background:var(--cyan);flex-shrink:0;}
+
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:10000;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .2s;}
+.modal-overlay.open{opacity:1;pointer-events:all;}
+.modal{background:var(--card);border:1px solid var(--brd2);border-radius:10px;padding:20px 24px;width:90%;max-width:520px;transform:translateY(8px);transition:transform .2s;max-height:88vh;overflow-y:auto;}
+.modal-overlay.open .modal{transform:translateY(0);}
+.modal-title{font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:700;color:var(--cyan);letter-spacing:2px;margin-bottom:12px;text-transform:uppercase;}
+.mf{margin-bottom:10px;}
+.mf label{display:block;font-size:9px;color:var(--dim);letter-spacing:2px;margin-bottom:4px;text-transform:uppercase;}
+.mf input,.mf select,.mf textarea{width:100%;background:rgba(0,229,255,.05);border:1px solid var(--brd);border-radius:5px;color:var(--txt);font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:600;padding:6px 10px;outline:none;transition:border-color .2s;appearance:none;}
+.mf input:focus,.mf select:focus{border-color:var(--cyan);}
+.mf textarea{resize:vertical;min-height:80px;font-family:monospace;font-size:10px;}
+.mf select option{background:var(--card);}
+.m-acts{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap;}
+.mbtn{font-family:'Rajdhani',sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;padding:7px 16px;border-radius:5px;border:1px solid;cursor:pointer;transition:all .2s;}
+.mbtn.cancel{background:transparent;border-color:var(--brd);color:var(--dim);}
+.mbtn.save{background:rgba(0,229,255,.1);border-color:var(--cyan);color:var(--cyan);}
+.mbtn.save:hover{background:rgba(0,229,255,.2);}
+
+.toast{position:fixed;bottom:16px;right:12px;z-index:99999;background:var(--card);border:1px solid var(--cyan);border-radius:8px;padding:10px 16px;font-family:'Rajdhani',sans-serif;font-size:12px;font-weight:700;color:var(--cyan);letter-spacing:1px;opacity:0;transform:translateY(10px);transition:all .3s;pointer-events:none;max-width:320px;}
+.toast.show{opacity:1;transform:translateY(0);}
+.toast.ok{border-color:var(--green);color:var(--green);}
+.toast.err{border-color:var(--red);color:var(--red);}
+.toast.warn{border-color:var(--yellow);color:var(--yellow);}
+
+#fileImp{display:none;}
+canvas{display:block;}
+</style>
+</head>
+<body>
+
+<div class="loading" id="loadingOverlay">
+  <div class="spin"></div>
+  <div class="loading-txt">CARREGANDO DASHBOARD...</div>
+</div>
+
+<div class="modal-overlay" id="equipModal">
+  <div class="modal">
+    <div class="modal-title" id="mEquipTitle">EDITAR EQUIPAMENTO</div>
+    <div class="mf"><label>Ligados / Operando</label><input type="number" id="mOn" min="0"/></div>
+    <div class="mf"><label>Total do Grupo</label><input type="number" id="mTotal" min="1"/></div>
+    <div class="m-acts">
+      <button class="mbtn cancel" onclick="cm('equipModal')">CANCELAR</button>
+      <button class="mbtn save" onclick="saveEquip()">SALVAR</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="alertModal">
+  <div class="modal">
+    <div class="modal-title">NOVO ALERTA</div>
+    <div class="mf"><label>Equipamento</label><input type="text" id="aEquip" placeholder="BAGP-07"/></div>
+    <div class="mf"><label>Tipo</label>
+      <select id="aType"><option value="temp">🌡️ Temperatura</option><option value="volt">⚡ Elétrico</option><option value="stop">🔴 Parada</option><option value="mec">🔧 Mecânico</option></select>
+    </div>
+    <div class="mf"><label>Descrição</label><input type="text" id="aDesc" placeholder="Descreva o alarme..."/></div>
+    <div class="mf"><label>Hora</label><input type="text" id="aTime" placeholder="22:15"/></div>
+    <div class="m-acts">
+      <button class="mbtn cancel" onclick="cm('alertModal')">CANCELAR</button>
+      <button class="mbtn save" onclick="saveAlert()">ADICIONAR</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="fileImp" accept=".xlsx,.xls" onchange="importXL(event)"/>
+<div class="toast" id="toast"></div>
+
+<nav class="main-nav">
+  <span class="nav-logo">🏭 HVAC</span>
+  <button class="nav-btn active" onclick="showPage('dash')">⚙ Dashboard</button>
+  <div class="nav-right">
+    <button class="theme-btn" id="themeToggle" onclick="toggleTheme()" title="Alternar tema"></button>
+    <span style="font-size:9px;color:var(--dim);letter-spacing:1px;" id="pageTitle">DASHBOARD OPERACIONAL</span>
+  </div>
+</nav>
+
+<div class="page active" id="page-dash">
+
+<div class="toolbar">
+  <div class="tbtn-dot" style="color:var(--cyan)"></div>
+  <button class="tbtn edit" id="editToggle" onclick="toggleEdit()"><div class="tbtn-dot"></div>MODO EDIÇÃO</button>
+  <div class="tsep"></div>
+  <button class="tbtn exp" onclick="exportXL()">⬇ EXCEL</button>
+  <button class="tbtn imp" onclick="document.getElementById('fileImp').click()">⬆ IMPORTAR</button>
+  <button class="tbtn pdf" onclick="exportPDF()">📄 PDF</button>
+  <div class="save-st">
+    <div class="save-dot" id="saveDot"></div>
+    <span id="saveLabel">Pronto</span>
+  </div>
+</div>
+
+<div class="hdr">
+  <div class="hdr-l">
+    <div class="hdr-ico">🏭</div>
+    <div class="hdr-t">
+      <h1 contenteditable="false" data-editable data-key="titulo">DASHBOARD OPERACIONAL</h1>
+      <h2 contenteditable="false" data-editable data-key="subtitulo">HVAC / UTILIDADES</h2>
+    </div>
+  </div>
+  <div class="hdr-r">
+    <div class="hdr-info"><div class="hdr-info-ico">📅</div><div class="hdr-info-txt"><label>DATA</label><span contenteditable="true"  data-editable data-key="data" id="hdrData">--/--/----</span></div></div>
+    <div class="hdr-info"><div class="hdr-info-ico">🕐</div><div class="hdr-info-txt"><label>TURNO</label><select class="turno-sel" id="turnoSel" onchange="markDirty()"><option>MANHÃ</option><option>TARDE</option><option selected>NOITE</option></select></div></div>
+    <div class="hdr-info"><div class="hdr-info-ico">👤</div><div class="hdr-info-txt"><label>RESPONSÁVEL</label><span contenteditable="true"  data-editable data-key="resp">KELVIN SANTOS</span></div></div>
+  </div>
+</div>
+
+<div class="sec">
+  <div class="sec-title"><span class="ico">⚙</span>STATUS DOS EQUIPAMENTOS<span class="sec-badge" id="equip-badge">DISP: —</span></div>
+  <div class="eq-grid">
+    <div class="eq-card bags">
+      <div class="eq-hdr"><div class="eq-ico">🔩</div><div class="eq-name">BAGS</div></div>
+      <div class="eq-body">
+        <div class="donut-w" onclick="openEqModal('bags')"><canvas id="dn-bags" width="72" height="72"></canvas><div class="donut-lbl"><div class="fr" id="fr-bags">10/10</div><div class="sub">LIGADAS</div></div></div>
+        <div class="eq-stats">
+          <div class="st-row"><div style="display:flex;align-items:center;gap:3px;"><button class="ec-btn" onclick="adjEq('bags','on',-1)">−</button><span class="st-val" style="color:var(--green)" id="on-bags">10</span><button class="ec-btn" onclick="adjEq('bags','on',1)">+</button></div><span class="st-lbl" style="color:var(--green)">LIGADAS</span></div>
+          <div class="st-row"><div style="display:flex;align-items:center;gap:3px;"><button class="ec-btn" onclick="adjEq('bags','off',-1)">−</button><span class="st-val" style="color:var(--red)" id="off-bags">0</span><button class="ec-btn" onclick="adjEq('bags','off',1)">+</button></div><span class="st-lbl" style="color:var(--red)">DESL.</span></div>
+        </div>
+      </div>
+      <div class="eq-tot">TOTAL: <span id="tot-bags">10</span> bombas</div>
+    </div>
+    <div class="eq-card bagp">
+      <div class="eq-hdr"><div class="eq-ico">🔧</div><div class="eq-name">BAGP</div></div>
+      <div class="eq-body">
+        <div class="donut-w" onclick="openEqModal('bagp')"><canvas id="dn-bagp" width="72" height="72"></canvas><div class="donut-lbl"><div class="fr" id="fr-bagp">7/8</div><div class="sub">LIGADAS</div></div></div>
+        <div class="eq-stats">
+          <div class="st-row"><div style="display:flex;align-items:center;gap:3px;"><button class="ec-btn" onclick="adjEq('bagp','on',-1)">−</button><span class="st-val" style="color:var(--green)" id="on-bagp">7</span><button class="ec-btn" onclick="adjEq('bagp','on',1)">+</button></div><span class="st-lbl" style="color:var(--green)">LIGADAS</span></div>
+          <div class="st-row"><div style="display:flex;align-items:center;gap:3px;"><button class="ec-btn" onclick="adjEq('bagp','off',-1)">−</button><span class="st-val" style="color:var(--yellow)" id="off-bagp">1</span><button class="ec-btn" onclick="adjEq('bagp','off',1)">+</button></div><span class="st-lbl" style="color:var(--red)">DESL./ATEN.</span></div>
+        </div>
+      </div>
+      <div class="eq-tot">TOTAL: <span id="tot-bagp">8</span> bombas</div>
+    </div>
+    <div class="eq-card bac">
+      <div class="eq-hdr"><div class="eq-ico">⚡</div><div class="eq-name">BAC</div></div>
+      <div class="eq-body">
+        <div class="donut-w" onclick="openEqModal('bac')"><canvas id="dn-bac" width="72" height="72"></canvas><div class="donut-lbl"><div class="fr" id="fr-bac">8/8</div><div class="sub">LIGADAS</div></div></div>
+        <div class="eq-stats">
+          <div class="st-row"><div style="display:flex;align-items:center;gap:3px;"><button class="ec-btn" onclick="adjEq('bac','on',-1)">−</button><span class="st-val" style="color:var(--green)" id="on-bac">8</span><button class="ec-btn" onclick="adjEq('bac','on',1)">+</button></div><span class="st-lbl" style="color:var(--green)">LIGADAS</span></div>
+          <div class="st-row"><div style="display:flex;align-items:center;gap:3px;"><button class="ec-btn" onclick="adjEq('bac','off',-1)">−</button><span class="st-val" style="color:var(--red)" id="off-bac">0</span><button class="ec-btn" onclick="adjEq('bac','off',1)">+</button></div><span class="st-lbl" style="color:var(--red)">DESL.</span></div>
+        </div>
+      </div>
+      <div class="eq-tot">TOTAL: <span id="tot-bac">8</span> bombas</div>
+    </div>
+    <div class="eq-card ch1">
+      <div class="eq-hdr"><div class="eq-ico">❄</div><div class="eq-name" style="font-size:11px">CH.1200TR</div></div>
+      <div class="eq-body">
+        <div class="donut-w" onclick="openEqModal('ch1')"><canvas id="dn-ch1" width="72" height="72"></canvas><div class="donut-lbl"><div class="fr" id="fr-ch1">2/3</div><div class="sub">OPER.</div></div></div>
+        <div class="eq-stats">
+          <div class="st-row"><div style="display:flex;align-items:center;gap:3px;"><button class="ec-btn" onclick="adjEq('ch1','on',-1)">−</button><span class="st-val" style="color:var(--teal)" id="on-ch1">2</span><button class="ec-btn" onclick="adjEq('ch1','on',1)">+</button></div><span class="st-lbl" style="color:var(--teal)">OPERANDO</span></div>
+          <div class="st-row"><div style="display:flex;align-items:center;gap:3px;"><button class="ec-btn" onclick="adjEq('ch1','off',-1)">−</button><span class="st-val" style="color:var(--orange)" id="off-ch1">1</span><button class="ec-btn" onclick="adjEq('ch1','off',1)">+</button></div><span class="st-lbl" style="color:var(--orange)">PARADO</span></div>
+        </div>
+      </div>
+      <div class="eq-tot">TOTAL: <span id="tot-ch1">3</span></div>
+    </div>
+    <div class="eq-card ch2">
+      <div class="eq-hdr"><div class="eq-ico">🧊</div><div class="eq-name" style="font-size:11px">CH.450TR</div></div>
+      <div class="eq-body">
+        <div class="donut-w" onclick="openEqModal('ch2')"><canvas id="dn-ch2" width="72" height="72"></canvas><div class="donut-lbl"><div class="fr" id="fr-ch2">1/1</div><div class="sub">OPER.</div></div></div>
+        <div class="eq-stats">
+          <div class="st-row"><div style="display:flex;align-items:center;gap:3px;"><button class="ec-btn" onclick="adjEq('ch2','on',-1)">−</button><span class="st-val" style="color:var(--purple)" id="on-ch2">1</span><button class="ec-btn" onclick="adjEq('ch2','on',1)">+</button></div><span class="st-lbl" style="color:var(--purple)">OPERANDO</span></div>
+          <div class="st-row"><div style="display:flex;align-items:center;gap:3px;"><button class="ec-btn" onclick="adjEq('ch2','off',-1)">−</button><span class="st-val" style="color:var(--orange)" id="off-ch2">0</span><button class="ec-btn" onclick="adjEq('ch2','off',1)">+</button></div><span class="st-lbl" style="color:var(--orange)">PARADO</span></div>
+        </div>
+      </div>
+      <div class="eq-tot">TOTAL: <span id="tot-ch2">1</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="acion-sec">
+  <div class="sec-title" style="margin-bottom:6px"><span class="ico">▶</span>ACIONADOS NO TURNO<span class="sec-badge" id="acion-badge">0 acionados</span></div>
+  <div id="acion-grid" class="acion-grid"></div>
+  <div class="acion-sum">
+    <div><div class="as-val" id="sum-bags" style="color:var(--green)">0</div><div class="as-lbl">BAGS</div></div><div class="as-sep"></div>
+    <div><div class="as-val" id="sum-bagp" style="color:var(--blue)">0</div><div class="as-lbl">BAGP</div></div><div class="as-sep"></div>
+    <div><div class="as-val" id="sum-bac" style="color:var(--yellow)">0</div><div class="as-lbl">BAC</div></div><div class="as-sep"></div>
+    <div><div class="as-val" id="sum-ch1" style="color:var(--teal)">0</div><div class="as-lbl">CH.1200</div></div><div class="as-sep"></div>
+    <div><div class="as-val" id="sum-ch2" style="color:var(--purple)">0</div><div class="as-lbl">CH.450</div></div><div class="as-sep"></div>
+    <div><div class="as-val" id="sum-total" style="color:var(--cyan)">0</div><div class="as-lbl">TOTAL</div></div>
+    <div class="acion-hint">Clique para marcar acionado no turno</div>
+  </div>
+</div>
+
+<div class="main-grid">
+  <div class="bomba-sec">
+    <div class="sec-title"><span class="ico">📈</span>MONITORAMENTO DAS BOMBAS</div>
+    <div style="font-size:9px;color:var(--cyan);margin-bottom:5px;">Corrente por Fase (A) e Temperatura dos Cabos (°C) — dados da planilha sincronizada</div>
+    <table class="tbl" id="bombasTable">
+      <thead>
+        <tr><th rowspan="2">EQUIP.</th><th rowspan="2">STATUS</th><th colspan="3">CORRENTE (A)</th><th colspan="3">TEMP. CABO (°C)</th><th rowspan="2">DISP%</th></tr>
+        <tr><th>R</th><th>S</th><th>T</th><th>T.R</th><th>T.S</th><th>T.T</th></tr>
+      </thead>
+      <tbody id="bombas-tbody"></tbody>
+    </table>
+    <div class="lgd">
+      <div class="lgd-i"><div class="dot" style="background:var(--green)"></div>ON</div>
+      <div class="lgd-i"><div class="dot" style="background:var(--red)"></div>OFF</div>
+      <div class="lgd-i"><div class="dot" style="background:var(--yellow)"></div>ATENÇÃO</div>
+      <div class="lgd-i"><div style="width:7px;height:7px;border-radius:50%;background:#ff6600"></div>≥70°C</div>
+    </div>
+  </div>
+
+  <div class="alt-sec">
+    <div class="alt-hdr"><div style="font-size:17px">⚠️</div><div class="alt-title">ALERTAS DO TURNO</div></div>
+    <div class="alt-filter">
+      <button class="af-btn active" onclick="filterAlerts('all',this)">TODOS</button>
+      <button class="af-btn" onclick="filterAlerts('temp',this)">🌡️</button>
+      <button class="af-btn" onclick="filterAlerts('volt',this)">⚡</button>
+      <button class="af-btn" onclick="filterAlerts('stop',this)">🔴</button>
+      <button class="af-btn" onclick="filterAlerts('mec',this)">🔧</button>
+    </div>
+    <button class="add-alt-btn" id="addAltBtn" onclick="openAlertModal()">+ ADICIONAR ALERTA</button>
+    <div id="alertsList">
+      <div class="alt-card temp" data-type="temp"><button class="alt-del" onclick="delAlert(this)">✕</button><div class="alt-row"><div style="display:flex;align-items:center;gap:4px;"><span>🌡️</span><span class="alt-name" contenteditable="true" data-editable>BAGP-07</span></div><span class="alt-time" contenteditable="true" data-editable>22:15</span></div><div class="alt-desc" contenteditable="true" data-editable>Temperatura elevada cabo T: 78°C</div></div>
+      <div class="alt-card volt" data-type="volt"><button class="alt-del" onclick="delAlert(this)">✕</button><div class="alt-row"><div style="display:flex;align-items:center;gap:4px;"><span>⚡</span><span class="alt-name" contenteditable="true" data-editable>BAGP-07</span></div><span class="alt-time" contenteditable="true" data-editable>21:37</span></div><div class="alt-desc" contenteditable="true" data-editable>Corrente desbalanceada S: FAILURE no sistema</div></div>
+      <div class="alt-card stop" data-type="stop"><button class="alt-del" onclick="delAlert(this)">✕</button><div class="alt-row"><div style="display:flex;align-items:center;gap:4px;"><span>🔴</span><span class="alt-name" contenteditable="true" data-editable>BAC-02</span></div><span class="alt-time" contenteditable="true" data-editable>20:48</span></div><div class="alt-desc" contenteditable="true" data-editable>Downtime acumulado: 12h</div></div>
+    </div>
+    <div class="alt-tot">Alertas ativos: <span id="totAlertas">3</span></div>
+  </div>
+</div>
+
+<div class="sec">
+  <div class="sec-title"><span class="ico">⏱</span>HORÍMETROS DO TURNO<span class="sec-badge" id="horim-badge">— h</span></div>
+  <div class="horim-grid" id="horimGrid"></div>
+</div>
+
+<div class="sec">
+  <div class="sec-title"><span class="ico">📊</span>INDICADORES AUTOMÁTICOS <span style="font-size:9px;color:var(--cyan);margin-left:4px;">● TEMPO REAL</span></div>
+  <div class="kpi-grid">
+    <div class="kpi-card" title="Bombas em status ON na tabela de monitoramento"><div class="kpi-top"><span class="kpi-ico">🔩</span><span class="kpi-val" id="kv-bombas" style="color:var(--green)">—</span></div><div class="kpi-lbl">BOMBAS ON</div><div class="kpi-trnd" id="kt-bombas"></div><canvas class="spark" id="sp-bombas" width="120" height="24"></canvas></div>
+    <div class="kpi-card" title="Chillers CH1200 + CH450 em operação"><div class="kpi-top"><span class="kpi-ico">❄</span><span class="kpi-val" id="kv-ch" style="color:var(--cyan)">—</span></div><div class="kpi-lbl">CHILLERS ATIVOS</div><div class="kpi-trnd" id="kt-ch"></div><canvas class="spark" id="sp-ch" width="120" height="24"></canvas></div>
+    <div class="kpi-card" title="Média de disponibilidade por grupo"><div class="kpi-top"><span class="kpi-ico">✅</span><span class="kpi-val" id="kv-disp" style="color:var(--teal)">—</span></div><div class="kpi-lbl">DISPONIBILIDADE</div><div class="kpi-sub" contenteditable="true"  data-editable data-key="meta">Meta: 100%</div><canvas class="spark" id="sp-disp" width="120" height="24"></canvas></div>
+    <div class="kpi-card" title="Total de alertas registrados neste turno"><div class="kpi-top"><span class="kpi-ico">🔔</span><span class="kpi-val" id="kv-alrm" style="color:var(--yellow)">—</span></div><div class="kpi-lbl">ALARMES</div><canvas class="spark" id="sp-alrm" width="120" height="24"></canvas></div>
+    <div class="kpi-card" title="Equipamentos marcados como acionados no turno"><div class="kpi-top"><span class="kpi-ico">▶</span><span class="kpi-val" id="kv-acion" style="color:var(--purple)">—</span></div><div class="kpi-lbl">ACIONADOS</div><canvas class="spark" id="sp-acion" width="120" height="24"></canvas></div>
+  </div>
+</div>
+
+<!-- ANALYTICS — GRÁFICO DE TEMPERATURA (vinculado ao MONITORAMENTO DAS BOMBAS) -->
+<div class="sec">
+  <div class="sec-title" style="margin-bottom:6px"><span class="ico">🌡️</span>TEMPERATURA DOS CABOS<span class="sec-badge">VINCULADO ÀS BOMBAS</span></div>
+  <div style="font-size:9px;color:var(--cyan);margin-bottom:6px;">Temperatura dos cabos (°C) das bombas acionadas — atualiza automaticamente conforme a tabela de Monitoramento das Bombas</div>
+  <div style="display:flex;gap:12px;justify-content:flex-end;margin-bottom:4px;font-size:10px;">
+    <div style="display:flex;align-items:center;gap:4px"><div style="width:14px;height:2px;background:var(--green)"></div>Cabo R</div>
+    <div style="display:flex;align-items:center;gap:4px"><div style="width:14px;height:2px;background:var(--orange)"></div>Cabo S</div>
+    <div style="display:flex;align-items:center;gap:4px"><div style="width:14px;height:2px;background:var(--cyan)"></div>Cabo T</div>
+  </div>
+  <canvas id="ch-temp" style="width:100%;max-height:200px;"></canvas>
+</div>
+
+<div class="footer">
+  <div class="fdot"></div>
+  <span>Atualizado: <span id="footDate">--</span></span>
+  <span>|</span>
+  <span contenteditable="false" data-editable data-key="fonte">Dados: planilha sincronizada + coleta manual</span>
+  <span style="margin-left:auto;color:var(--teal);font-size:9px;" id="sheetsInfo"></span>
+</div>
+</div><!-- /page-dash -->
+
+<script>
+const MONTHS_25=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+const MONTHS_26=["Jan","Fev","Mar","Abr","Mai"];
+
+const EQUIP_LIST=[
+  {id:"BAGS-01",grp:"bags",st:"on",avail:100,rt:730,mtbf:85,mttr:4.2,dt:0},
+  {id:"BAGS-02",grp:"bags",st:"on",avail:100,rt:730,mtbf:85,mttr:4.2,dt:0},
+  {id:"BAGS-03",grp:"bags",st:"on",avail:100,rt:730,mtbf:85,mttr:4.2,dt:0},
+  {id:"BAGS-04",grp:"bags",st:"on",avail:100,rt:720,mtbf:85,mttr:4.2,dt:0},
+  {id:"BAGS-05",grp:"bags",st:"on",avail:100,rt:715,mtbf:85,mttr:4.2,dt:0},
+  {id:"BAGS-06",grp:"bags",st:"on",avail:100,rt:728,mtbf:85,mttr:4.2,dt:0},
+  {id:"BAGS-07",grp:"bags",st:"on",avail:100,rt:722,mtbf:85,mttr:4.2,dt:0},
+  {id:"BAGS-08",grp:"bags",st:"on",avail:100,rt:730,mtbf:85,mttr:4.2,dt:0},
+  {id:"BAGS-09",grp:"bags",st:"on",avail:100,rt:710,mtbf:85,mttr:3.8,dt:0},
+  {id:"BAGS-10",grp:"bags",st:"on",avail:100,rt:724,mtbf:85,mttr:4.2,dt:0},
+  {id:"BAGP-01",grp:"bagp",st:"on",avail:100,rt:730,mtbf:85,mttr:4.2,dt:10},
+  {id:"BAGP-02",grp:"bagp",st:"on",avail:100,rt:730,mtbf:85,mttr:1.2,dt:0},
+  {id:"BAGP-03",grp:"bagp",st:"on",avail:100,rt:730,mtbf:85,mttr:1.9,dt:0},
+  {id:"BAGP-04",grp:"bagp",st:"on",avail:100,rt:730,mtbf:85,mttr:4.2,dt:4},
+  {id:"BAGP-05",grp:"bagp",st:"on",avail:100,rt:730,mtbf:85,mttr:1.6,dt:0},
+  {id:"BAGP-06",grp:"bagp",st:"on",avail:100,rt:730,mtbf:85,mttr:4.2,dt:0},
+  {id:"BAGP-07",grp:"bagp",st:"atencao",avail:100,rt:730,mtbf:85,mttr:4.2,dt:16},
+  {id:"BAGP-08",grp:"bagp",st:"on",avail:100,rt:725,mtbf:85,mttr:4.2,dt:0},
+  {id:"BAC-01",grp:"bac",st:"on",avail:100,rt:730,mtbf:85,mttr:1.8,dt:10},
+  {id:"BAC-02",grp:"bac",st:"on",avail:100,rt:730,mtbf:85,mttr:4.2,dt:12},
+  {id:"BAC-03",grp:"bac",st:"on",avail:100,rt:730,mtbf:85,mttr:4.2,dt:0},
+  {id:"BAC-04",grp:"bac",st:"on",avail:100,rt:726,mtbf:85,mttr:4.2,dt:0},
+  {id:"BAC-05",grp:"bac",st:"on",avail:100,rt:718,mtbf:85,mttr:4.2,dt:0},
+  {id:"BAC-06",grp:"bac",st:"on",avail:100,rt:878,mtbf:85,mttr:4.2,dt:0},
+  {id:"BAC-07",grp:"bac",st:"on",avail:100,rt:730,mtbf:85,mttr:4.2,dt:0},
+  {id:"BAC-08",grp:"bac",st:"on",avail:100,rt:739,mtbf:85,mttr:4.2,dt:0},
+];
+
+const HORIM_ACUM={"BAGS-01": 0, "BAGS-02": 0, "BAGS-03": 0, "BAGS-04": 0, "BAGS-05": 0, "BAGS-06": 0, "BAGS-07": 0, "BAGS-08": 0, "BAGS-09": 0, "BAGS-10": 0, "BAGP-03": 0, "BAGP-04": 0, "BAGP-05": 0, "BAGP-06": 0, "BAGP-07": 0, "BAGP-08": 0, "BAC-03": 0, "BAC-04": 0, "BAC-05": 0, "BAC-06": 0, "BAC-07": 0, "BAC-08": 0};
+
+const GRP_TOTALS={bags:10,bagp:8,bac:8,ch1:3,ch2:1};
+
+let SHEETS_URL='https://docs.google.com/spreadsheets/d/e/2PACX-1vTgwrcBSrEXQoX7InBdDd19lwy4r9QXsxDtO0hFgoSh4cOIAOZHiF44Wd3qWgRtIt0kqMPLDOEjUYZp/pub?output=csv';
+
+const eqData={
+  bags:{on:10,off:0,c:'#39ff14',tot:()=>GRP_TOTALS.bags},
+  bagp:{on:7,off:1,c:'#2979ff',tot:()=>GRP_TOTALS.bagp},
+  bac :{on:8,off:0,c:'#ffd700',tot:()=>GRP_TOTALS.bac},
+  ch1 :{on:2,off:1,c:'#00bfa5',tot:()=>GRP_TOTALS.ch1},
+  ch2 :{on:1,off:0,c:'#cc44ff',tot:()=>GRP_TOTALS.ch2},
+};
+
+const ALL_UNITS=[
+  ...Array.from({length:10},(_,i)=>({id:`BAGS-${String(i+1).padStart(2,'0')}`,grp:'bags'})),
+  ...Array.from({length:8}, (_,i)=>({id:`BAGP-${String(i+1).padStart(2,'0')}`,grp:'bagp'})),
+  ...Array.from({length:8}, (_,i)=>({id:`BAC-${String(i+1).padStart(2,'0')}`, grp:'bac'})),
+  {id:'CH1200-01',grp:'ch1'},{id:'CH1200-02',grp:'ch1'},{id:'CH1200-03',grp:'ch1'},
+  {id:'CH450-01',grp:'ch2'},
+];
+
+const activated=new Set(['BAGS-01','BAGS-02','BAGS-03','BAGS-04','BAGS-05','BAGS-06','BAGS-07','BAGS-08','BAGS-09','BAGS-10','BAGP-01','BAGP-02','BAGP-03','BAGP-04','BAGP-05','BAGP-06','BAGP-08','BAC-01','BAC-02','BAC-03','BAC-04','BAC-05','BAC-06','BAC-07','BAC-08','CH1200-01','CH1200-02','CH450-01']);
+const horimSt={};
+
+const mttfData={
+  'BRAC 01': {status:1, h:137.00, mttr:3.00, dt:3.00, acum:533.52, avail:99.44},
+  'BRAC 02': {status:0, h:208.50, mttr:0,    dt:0,    acum:null,   avail:null},
+  'CHILLER 05': {status:1, h:147.00, mttr:5.52, dt:5.52, acum:531.00, avail:98.97},
+};
+
+let editMode=false,curEq=null;
+let recalcTimer=null;
+
+function showPage(id){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  const pg=document.getElementById('page-'+id);if(pg)pg.classList.add('active');
+  document.querySelectorAll('.nav-btn')[0]?.classList.add('active');
+  document.getElementById('pageTitle').textContent='DASHBOARD OPERACIONAL';
+}
+
+function toggleTheme(){
+  document.body.classList.toggle('light');
+  localStorage.setItem('hvac_theme',document.body.classList.contains('light')?'light':'dark');
+}
+
+function toggleEdit(){
+  editMode=!editMode;
+  const btn=document.getElementById('editToggle');
+  btn.classList.toggle('on',editMode);
+  document.body.classList.toggle('editing',editMode);
+  document.querySelectorAll('[data-editable]').forEach(e=>e.contentEditable=editMode);
+  document.querySelectorAll('td[data-editable]').forEach(e=>e.contentEditable=editMode);
+  document.getElementById('addAltBtn').style.display=editMode?'block':'none';
+  btn.innerHTML=`<div class="tbtn-dot"></div>${editMode?'✓ EDITANDO':'MODO EDIÇÃO'}`;
+  if(editMode) toast('Modo edição — clique em qualquer valor para editar');
+}
+function markDirty(){document.getElementById('saveDot').classList.add('dirty');document.getElementById('saveLabel').textContent='Não salvo';}
+function markSaved(){document.getElementById('saveDot').classList.remove('dirty');document.getElementById('saveLabel').textContent='Exportado';}
+document.addEventListener('input',e=>{if(e.target.hasAttribute('data-editable')||e.target.closest('td[contenteditable]'))markDirty();});
+
+function ssStyle(sel){sel.className='ss '+(sel.value==='on'?'on':sel.value==='off'?'off':'at');}
+function tcl(el){const v=parseFloat(el.textContent);el.className='';if(!isNaN(v)){if(v>=70)el.className='th';else if(v>=50)el.className='tw';}}
+
+const bombaRowState={};
+
+function buildBombasTable(){
+  EQUIP_LIST.forEach(e=>{
+    if(!bombaRowState[e.id]) bombaRowState[e.id]={
+      st:e.st,
+      r:String(18+Math.round(Math.random()*3)),
+      s:String(18+Math.round(Math.random()*3)),
+      t:String(18+Math.round(Math.random()*3)),
+      tr:String(52+Math.round(Math.random()*20)),
+      ts:String(52+Math.round(Math.random()*20)),
+      tt:String(52+Math.round(Math.random()*20)),
+    };
+    if(e.id==='BAGP-07'){bombaRowState[e.id].st='atencao';bombaRowState[e.id].ts='78';bombaRowState[e.id].tt='76';}
+    if(e.id==='BAC-02'){bombaRowState[e.id].st='off';}
+  });
+  renderBombasTable();
+}
+
+function renderBombasTable(){
+  const tbody=document.getElementById('bombas-tbody');tbody.innerHTML='';
+  const pumpUnits=ALL_UNITS.filter(u=>['bags','bagp','bac'].includes(u.grp));
+  const toShow=pumpUnits.filter(u=>activated.has(u.id));
+  const noActiveMsg=`<tr><td colspan="9" style="color:var(--dim);font-size:11px;padding:10px;text-align:center;">Selecione bombas em "Acionados no Turno" para visualizar aqui.</td></tr>`;
+  if(!toShow.length){tbody.innerHTML=noActiveMsg;return;}
+  toShow.forEach(u=>{
+    const e=EQUIP_LIST.find(x=>x.id===u.id)||{avail:100};
+    const st=bombaRowState[u.id]?.st||'on';
+    const r=bombaRowState[u.id]||{r:'18',s:'18',t:'18',tr:'55',ts:'55',tt:'55'};
+    const sCls=st==='on'?'on':st==='atencao'?'at':'off';
+    const tc=v=>{const n=parseFloat(v);return n>=70?'th':n>=50?'tw':''};
+    const dispCls=e.avail>=100?'mg':e.avail>=98?'mw':'mb2';
+    const grpIco={bags:'🔩',bagp:'🔧',bac:'⚡'}[u.grp]||'⚙';
+    const tr=document.createElement('tr');tr.dataset.id=u.id;
+    if(st!=='off'){
+      tr.innerHTML=`<td>${grpIco} ${u.id}</td>
+        <td><select class="ss ${sCls}" data-id="${u.id}" onchange="saveBombaState(this,'st');ssStyle(this);debouncedRecalc()">
+          <option value="on"${st==='on'?' selected':''}>● ON</option>
+          <option value="off"${st==='off'?' selected':''}>● OFF</option>
+          <option value="atencao"${st==='atencao'?' selected':''}>● ATENÇÃO</option>
+        </select></td>
+        <td contenteditable="true" data-editable data-id="${u.id}" data-f="r" oninput="saveBombaVal(this,'r')">${r.r}</td>
+        <td contenteditable="true" data-editable data-id="${u.id}" data-f="s" oninput="saveBombaVal(this,'s')">${r.s}</td>
+        <td contenteditable="true" data-editable data-id="${u.id}" data-f="t" oninput="saveBombaVal(this,'t')">${r.t}</td>
+        <td contenteditable="true" data-editable data-id="${u.id}" data-f="tr" class="${tc(r.tr)}" oninput="saveBombaVal(this,'tr');tcl(this)">${r.tr}</td>
+        <td contenteditable="true" data-editable data-id="${u.id}" data-f="ts" class="${tc(r.ts)}" oninput="saveBombaVal(this,'ts');tcl(this)">${r.ts}</td>
+        <td contenteditable="true" data-editable data-id="${u.id}" data-f="tt" class="${tc(r.tt)}" oninput="saveBombaVal(this,'tt');tcl(this)">${r.tt}</td>
+        <td class="${dispCls}">${e.avail}%</td>`;
+    } else {
+      tr.innerHTML=`<td>${grpIco} ${u.id}</td>
+        <td><select class="ss off" data-id="${u.id}" onchange="saveBombaState(this,'st');ssStyle(this);debouncedRecalc()">
+          <option value="on">● ON</option>
+          <option value="off" selected>● OFF</option>
+          <option value="atencao">● ATENÇÃO</option>
+        </select></td>
+        <td colspan="7" style="color:var(--dim);font-size:10px;text-align:left;padding-left:8px;">— acionada mas sem medições —</td>`;
+    }
+    tbody.appendChild(tr);
+  });
+}
+
+function saveBombaState(sel,field){const id=sel.dataset.id;if(!bombaRowState[id])bombaRowState[id]={};bombaRowState[id][field]=sel.value;}
+function saveBombaVal(el,field){const id=el.dataset.id;if(!bombaRowState[id])bombaRowState[id]={};bombaRowState[id][field]=el.textContent;}
+
+function drawDonut(id,val,tot,col,th=9){
+  const c=document.getElementById(id);if(!c)return;
+  const ctx=c.getContext('2d');const W=c.width,H=c.height,cx=W/2,cy=H/2;
+  const r=Math.min(W,H)/2-th/2-3;const pct=tot>0?val/tot:0;
+  ctx.clearRect(0,0,W,H);
+  ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.strokeStyle='#1a2a3a';ctx.lineWidth=th;ctx.stroke();
+  if(pct>0){ctx.beginPath();ctx.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+pct*2*Math.PI);ctx.strokeStyle=col;ctx.lineWidth=th;ctx.lineCap='round';ctx.shadowColor=col;ctx.shadowBlur=8;ctx.stroke();ctx.shadowBlur=0;}
+}
+
+function updateEqDisplay(id){
+  const d=eqData[id];const tot=d.on+d.off;
+  const onEl=document.getElementById('on-'+id);const offEl=document.getElementById('off-'+id);
+  const frEl=document.getElementById('fr-'+id);const totEl=document.getElementById('tot-'+id);
+  if(onEl) onEl.textContent=d.on;
+  if(offEl) offEl.textContent=d.off;
+  if(frEl) frEl.textContent=`${d.on}/${tot}`;
+  if(totEl) totEl.textContent=tot;
+  drawDonut('dn-'+id,d.on,tot,d.c);
+}
+
+function updateDistrib(){
+  Object.keys(eqData).forEach(id=>updateEqDisplay(id));
+}
+
+function adjEq(id,type,delta){
+  const d=eqData[id];const tot=d.on+d.off;
+  if(type==='on'){d.on=Math.max(0,Math.min(tot,d.on+delta));d.off=tot-d.on;}
+  else{d.off=Math.max(0,Math.min(tot,d.off+delta));d.on=tot-d.off;}
+  updateEqDisplay(id);debouncedRecalc();markDirty();
+}
+
+function openEqModal(id){if(!editMode)return;curEq=id;const d=eqData[id];const tot=d.on+d.off;
+  const lbl={bags:'BAGS',bagp:'BAGP',bac:'BAC',ch1:'CHILLER 1200TR',ch2:'CHILLER 450TR',ta:'TA',ur:'UR'};
+  document.getElementById('mEquipTitle').textContent='EDITAR '+lbl[id];
+  document.getElementById('mOn').value=d.on;document.getElementById('mTotal').value=tot;
+  document.getElementById('equipModal').classList.add('open');}
+function saveEquip(){if(!curEq)return;
+  const tot=parseInt(document.getElementById('mTotal').value)||1;
+  const on=Math.min(parseInt(document.getElementById('mOn').value)||0,tot);
+  eqData[curEq].on=on;eqData[curEq].off=tot-on;
+  if(GRP_TOTALS[curEq]!==undefined)GRP_TOTALS[curEq]=tot;
+  updateEqDisplay(curEq);cm('equipModal');debouncedRecalc();markDirty();}
+
+function buildAcionGrid(){
+  const grid=document.getElementById('acion-grid');grid.innerHTML='';
+  const groups=[
+    {label:'BAGS', items:ALL_UNITS.filter(u=>u.grp==='bags'), grp:'bags'},
+    {label:'BAGP', items:ALL_UNITS.filter(u=>u.grp==='bagp'), grp:'bagp'},
+    {label:'BAC',  items:ALL_UNITS.filter(u=>u.grp==='bac'),  grp:'bac'},
+    {label:'CH1200TR', items:ALL_UNITS.filter(u=>u.grp==='ch1'), grp:'ch1'},
+    {label:'CH450TR',  items:ALL_UNITS.filter(u=>u.grp==='ch2'), grp:'ch2'},
+  ];
+  groups.forEach((g,gi)=>{
+    if(gi>0){const sep=document.createElement('div');sep.className='acion-sep';grid.appendChild(sep);}
+    const lbl=document.createElement('span');lbl.className='grp-lbl';lbl.textContent=g.label+':';
+    grid.appendChild(lbl);
+    g.items.forEach(u=>{
+      const btn=document.createElement('button');
+      btn.className=`pump-btn ${u.grp}-t${activated.has(u.id)?' active':''}`;
+      btn.textContent=u.id;btn.dataset.id=u.id;btn.dataset.grp=u.grp;
+      btn.addEventListener('click',()=>toggleAcion(btn,u));
+      grid.appendChild(btn);
+    });
+  });
+  syncAcionToEq();
+}
+
+function toggleAcion(btn,u){
+  const wasActive=activated.has(u.id);
+  if(wasActive)activated.delete(u.id); else activated.add(u.id);
+  btn.classList.toggle('active',!wasActive);
+  syncAcionToEq();
+  renderBombasTable();
+  renderHorimetros();
+  debouncedRecalc();markDirty();
+}
+
+function syncAcionToEq(){
+  const grpMap={bags:'bags',bagp:'bagp',bac:'bac',ch1:'ch1',ch2:'ch2'};
+  Object.keys(grpMap).forEach(grp=>{
+    const total=GRP_TOTALS[grp]||1;
+    const activeCount=[...activated].filter(id=>{
+      const u=ALL_UNITS.find(x=>x.id===id);return u&&u.grp===grp;
+    }).length;
+    eqData[grp].on=Math.min(activeCount,total);
+    eqData[grp].off=total-eqData[grp].on;
+    updateEqDisplay(grp);
+  });
+  updateAcionSum();
+}
+
+function updateAcionSum(){
+  const cnt=grp=>[...activated].filter(id=>{const u=ALL_UNITS.find(x=>x.id===id);return u&&u.grp===grp;}).length;
+  const tot=[...activated].length;
+  ['bags','bagp','bac','ch1','ch2'].forEach(g=>{
+    const el=document.getElementById('sum-'+g);if(el)el.textContent=cnt(g);
+  });
+  const totEl=document.getElementById('sum-total');if(totEl)totEl.textContent=tot;
+  const badge=document.getElementById('acion-badge');if(badge)badge.textContent=`${tot} acionado${tot!==1?'s':''}`;
+}
+
+function calcH(ini,fim){
+  const p=s=>{const[h,m]=(s||'00:00').split(':').map(Number);return h*60+(m||0);};
+  let d=p(fim)-p(ini);if(d<0)d+=1440;return d/60;
+}
+
+function renderHorimetros(){
+  const grid=document.getElementById('horimGrid');grid.innerHTML='';
+  const all=[...activated].sort();
+  if(!all.length){grid.innerHTML='<div style="color:var(--dim);font-size:11px;padding:8px;">Selecione equipamentos acima para ver horímetros.</div>';updateHorimBadge();return;}
+  const colMap={bags:'var(--green)',bagp:'var(--blue)',bac:'var(--yellow)',ta:'var(--orange)',ur:'#9e9e9e',ch1:'var(--teal)',ch2:'var(--purple)'};
+  all.forEach(name=>{
+    const u=ALL_UNITS.find(x=>x.id===name);if(!u)return;
+    if(!horimSt[name]){const eq=EQUIP_LIST.find(x=>x.id===name);const acumBase=HORIM_ACUM[name]!==undefined?HORIM_ACUM[name]:(eq?eq.rt:730);horimSt[name]={ini:'18:00',fim:'06:00',acum:acumBase};}
+    const s=horimSt[name];const h=calcH(s.ini,s.fim);const pct=Math.min(100,(h/12)*100);
+    const col=colMap[u.grp]||'var(--cyan)';const key=name.replace(/[^a-z0-9]/gi,'');
+    const card=document.createElement('div');card.className='hcard';
+    card.innerHTML=`<div class="hcard-name" style="color:${col}">${name}</div>
+      <div class="hrow"><span class="hlbl">INÍCIO</span><input class="hinput" type="time" value="${s.ini}" oninput="updH(this,'${name}','ini')"/></div>
+      <div class="hrow"><span class="hlbl">FIM</span><input class="hinput" type="time" value="${s.fim}" oninput="updH(this,'${name}','fim')"/></div>
+      <div class="hrow"><span class="hlbl">TURNO</span><span class="hval" id="ht-${key}">${h.toFixed(1)}h</span></div>
+      <div class="hrow"><span class="hlbl">ACUMULADO</span><span class="hacum">${(s.acum+h).toFixed(0)}h</span></div>
+      <div class="hbar"><div class="hbar-fill" style="width:${pct}%;background:${col}"></div></div>`;
+    grid.appendChild(card);
+  });
+  updateHorimBadge();
+}
+
+function updH(inp,name,field){
+  if(!horimSt[name]){const eq=EQUIP_LIST.find(x=>x.id===name);const acumBase=HORIM_ACUM[name]!==undefined?HORIM_ACUM[name]:(eq?eq.rt:730);horimSt[name]={ini:'18:00',fim:'06:00',acum:acumBase};}
+  horimSt[name][field]=inp.value;
+  const h=calcH(horimSt[name].ini,horimSt[name].fim);
+  const key=name.replace(/[^a-z0-9]/gi,'');
+  const el=document.getElementById('ht-'+key);if(el)el.textContent=h.toFixed(1)+'h';
+  updateHorimBadge();markDirty();
+}
+function updateHorimBadge(){
+  let tot=0;[...activated].forEach(n=>{if(horimSt[n])tot+=calcH(horimSt[n].ini,horimSt[n].fim);});
+  const el=document.getElementById('horim-badge');if(el)el.textContent=`Total: ${tot.toFixed(1)} h no turno`;
+}
+
+function debouncedRecalc(){clearTimeout(recalcTimer);recalcTimer=setTimeout(autoRecalc,150);}
+
+function autoRecalc(){
+  const rows=[...document.querySelectorAll('#bombas-tbody tr')];
+  const bomOn=rows.filter(tr=>tr.querySelector('select')?.value==='on').length;
+  const bomTot=rows.length;
+  const chOn=eqData.ch1.on+eqData.ch2.on;
+  const chTot=(eqData.ch1.on+eqData.ch1.off)+(eqData.ch2.on+eqData.ch2.off);
+  const dispGroups=[100,100,100,100,100,100,
+    mttfData['BRAC 01']?.avail??100,
+    mttfData['CHILLER 05']?.avail??100];
+  const disp=dispGroups.reduce((a,b)=>a+b,0)/dispGroups.length;
+  const alrm=document.querySelectorAll('#alertsList .alt-card:not([style*="none"])').length;
+  const acion=activated.size;
+
+  setKV('kv-bombas',bomOn,disp>=97?'green':disp>=85?'yellow':'red');
+  setKV('kv-ch',chOn,chOn===chTot?'teal':chOn>0?'yellow':'red');
+  setKV('kv-disp',disp.toFixed(1)+'%',disp>=100?'green':disp>=85?'yellow':'red');
+  setKV('kv-alrm',alrm,alrm===0?'green':alrm<=3?'yellow':'red');
+  setKV('kv-acion',acion,'purple');
+
+  const kt_b=document.getElementById('kt-bombas');if(kt_b)kt_b.textContent=`${bomOn}/${bomTot} em operação`;
+  const kt_c=document.getElementById('kt-ch');if(kt_c)kt_c.textContent=`${chOn}/${chTot} operando`;
+
+  const badge=document.getElementById('equip-badge');
+  if(badge){badge.textContent=`DISP: ${disp.toFixed(1)}%`;badge.style.color=disp>=100?'var(--green)':disp>=90?'var(--yellow)':'var(--red)';}
+
+  drawTempChart();
+
+  try{localStorage.setItem('hvac_state',JSON.stringify({activatedArr:[...activated],horimSt,eqData:{bags:{on:eqData.bags.on,off:eqData.bags.off},bagp:{on:eqData.bagp.on,off:eqData.bagp.off},bac:{on:eqData.bac.on,off:eqData.bac.off},ch1:{on:eqData.ch1.on,off:eqData.ch1.off},ch2:{on:eqData.ch2.on,off:eqData.ch2.off}},ts:Date.now()}));}catch(e){}
+}
+
+function setKV(id,val,clr){
+  const e=document.getElementById(id);if(!e)return;e.textContent=val;
+  const cs={green:'var(--green)',yellow:'var(--yellow)',red:'var(--red)',teal:'var(--teal)',cyan:'var(--cyan)',purple:'var(--purple)',orange:'var(--orange)'};
+  e.style.color=cs[clr]||cs.teal;
+}
+
+function drawTempChart(){
+  const canvas=document.getElementById('ch-temp');if(!canvas)return;
+  const ctx=canvas.getContext('2d');const W=canvas.clientWidth||600,H=200;
+  canvas.width=W;canvas.height=H;ctx.clearRect(0,0,W,H);
+  const rows=[...document.querySelectorAll('#bombas-tbody tr')];
+  const names=[],tR=[],tS=[],tT=[];
+  rows.forEach(row=>{const c=[...row.querySelectorAll('td')];const st=row.querySelector('select')?.value;if(st==='off')return;const r=parseFloat(c[5]?.textContent),s=parseFloat(c[6]?.textContent),t=parseFloat(c[7]?.textContent);if(!isNaN(r)){names.push(c[0]?.textContent?.trim().split(' ').pop());tR.push(r);tS.push(s);tT.push(t);}});
+  if(!names.length){ctx.fillStyle='#6a8aaa';ctx.font='12px Exo 2';ctx.textAlign='center';ctx.fillText('Sem bombas ligadas para exibir temperatura.',W/2,H/2);return;}
+  const pL=30,pR=10,pT=12,pB=30,cW=W-pL-pR,cH=H-pT-pB,minY=30,maxY=85;
+  ctx.strokeStyle='#1a3a5c';ctx.lineWidth=0.5;
+  [40,50,60,70,80].forEach(v=>{const y=pT+cH-((v-minY)/(maxY-minY))*cH;ctx.beginPath();ctx.moveTo(pL,y);ctx.lineTo(W-pR,y);ctx.stroke();ctx.fillStyle='#4a6a8a';ctx.font='8px Exo 2';ctx.textAlign='right';ctx.fillText(v,pL-3,y+3);});
+  const y70=pT+cH-((70-minY)/(maxY-minY))*cH;ctx.strokeStyle='rgba(255,34,68,.3)';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(pL,y70);ctx.lineTo(W-pR,y70);ctx.stroke();ctx.setLineDash([]);
+  const gap=names.length>1?cW/(names.length-1):cW;
+  names.forEach((n,i)=>{const x=pL+i*gap;ctx.fillStyle='#4a6a8a';ctx.font='7px Exo 2';ctx.textAlign='center';ctx.fillText(n,x,H-pB+12);});
+  [[tR,'#39ff14'],[tS,'#ff8c00'],[tT,'#00e5ff']].forEach(([vals,col])=>{
+    const pts=vals.map((v,i)=>({x:pL+i*gap,y:pT+cH-((Math.min(maxY,Math.max(minY,v))-minY)/(maxY-minY))*cH}));
+    if(pts.length<2){if(pts.length===1){ctx.beginPath();ctx.arc(pts[0].x,pts[0].y,3,0,2*Math.PI);ctx.fillStyle=col;ctx.fill();}return;}
+    ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x,pts[i].y);
+    ctx.strokeStyle=col;ctx.lineWidth=2;ctx.shadowColor=col;ctx.shadowBlur=5;ctx.stroke();ctx.shadowBlur=0;
+    pts.forEach(p=>{ctx.beginPath();ctx.arc(p.x,p.y,2.5,0,2*Math.PI);ctx.fillStyle=col;ctx.fill();});
+  });
+}
+
+function drawSpark(id,data,col){
+  const c=document.getElementById(id);if(!c)return;
+  const ctx=c.getContext('2d');const W=c.width,H=c.height;
+  const mn=Math.min(...data),mx=Math.max(...data),rng=mx-mn||1;
+  ctx.clearRect(0,0,W,H);
+  const pts=data.map((v,i)=>({x:(i/(data.length-1||1))*W,y:H-2-((v-mn)/rng)*(H-6)}));
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,col+'44');g.addColorStop(1,'transparent');
+  ctx.beginPath();ctx.moveTo(pts[0].x,H);pts.forEach(p=>ctx.lineTo(p.x,p.y));ctx.lineTo(pts[pts.length-1].x,H);ctx.closePath();ctx.fillStyle=g;ctx.fill();
+  ctx.beginPath();pts.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.shadowColor=col;ctx.shadowBlur=4;ctx.stroke();ctx.shadowBlur=0;
+}
+const rnd=(b,r,n)=>Array.from({length:n},()=>Math.max(0,b+(Math.random()-.5)*r));
+
+function openAlertModal(){['aEquip','aDesc','aTime'].forEach(id=>{document.getElementById(id).value='';});document.getElementById('alertModal').classList.add('open');}
+function saveAlert(){
+  const equip=document.getElementById('aEquip').value.trim()||'N/A';
+  const type=document.getElementById('aType').value;
+  const desc=document.getElementById('aDesc').value.trim()||'—';
+  const time=document.getElementById('aTime').value.trim()||'--:--';
+  const icons={temp:'🌡️',volt:'⚡',stop:'🔴',mec:'🔧'};
+  const card=document.createElement('div');
+  card.className='alt-card '+type;card.setAttribute('data-type',type);
+  card.innerHTML=`<button class="alt-del" onclick="delAlert(this)">✕</button><div class="alt-row"><div style="display:flex;align-items:center;gap:4px;"><span>${icons[type]||'⚠️'}</span><span class="alt-name" contenteditable="true" data-editable>${equip}</span></div><span class="alt-time" contenteditable="true" data-editable>${time}</span></div><div class="alt-desc" contenteditable="true" data-editable>${desc}</div>`;
+  document.getElementById('alertsList').appendChild(card);
+  updAltCount();cm('alertModal');debouncedRecalc();markDirty();
+}
+function delAlert(btn){btn.closest('.alt-card').remove();updAltCount();debouncedRecalc();markDirty();}
+function updAltCount(){document.getElementById('totAlertas').textContent=document.querySelectorAll('#alertsList .alt-card').length;}
+function filterAlerts(type,btn){
+  document.querySelectorAll('.af-btn').forEach(b=>b.classList.remove('active'));btn.classList.add('active');
+  document.querySelectorAll('#alertsList .alt-card').forEach(c=>{c.style.display=(type==='all'||c.dataset.type===type)?'':'none';});
+}
+function cm(id){document.getElementById(id).classList.remove('open');}
+document.querySelectorAll('.modal-overlay').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('open');}));
+
+async function syncSheets(){
+  const btn=document.getElementById('syncBtn');const tag=document.getElementById('syncTag');
+  btn.innerHTML='⏳ Buscando...';btn.style.opacity='.7';
+  tag.textContent='Sincronizando...';tag.style.color='var(--yellow)';
+
+  const proxies=[
+    `https://corsproxy.io/?${encodeURIComponent(SHEETS_URL)}`,
+    `https://api.allorigins.win/raw?url=${encodeURIComponent(SHEETS_URL)}`,
+  ];
+
+  try{const cached=JSON.parse(localStorage.getItem('hvac_csv_cache')||'null');if(cached&&Date.now()-cached.ts<300000){applyCSV(cached.csv);btn.innerHTML='🔄 SINCRONIZAR';btn.style.opacity='1';const now=new Date().toLocaleString('pt-BR');tag.textContent=`✓ Cache: ${now}`;tag.style.color='var(--teal)';toast('Usando cache local (< 5 min)','ok');return;}}catch(e){}
+
+  let csv=null;
+  for(const proxy of proxies){
+    try{const r=await fetch(proxy,{signal:AbortSignal.timeout(9000)});if(r.ok){const t=await r.text();if(t&&t.length>50){csv=t;break;}}}catch(e){}
+  }
+
+  btn.innerHTML='🔄 SINCRONIZAR';btn.style.opacity='1';
+  if(!csv){tag.textContent='⚠ Indisponível — clique VINCULAR SHEETS';tag.style.color='var(--red)';toast('Não foi possível acessar a planilha.','warn');return;}
+
+  try{localStorage.setItem('hvac_csv_cache',JSON.stringify({csv,ts:Date.now()}));}catch(e){}
+  applyCSV(csv);
+  const now=new Date().toLocaleString('pt-BR');
+  tag.textContent=`✓ Sincronizado ${now}`;tag.style.color='var(--teal)';
+  document.getElementById('sheetsInfo').textContent=`Sheets sync: ${now}`;
+  document.getElementById('footDate').textContent=now;
+}
+
+function applyCSV(csv){
+  const parseRow=line=>{const r=[];let cur='',q=false;for(const c of line+','){if(c==='"'){q=!q;}else if(c===','&&!q){r.push(cur.trim());cur='';}else cur+=c;}return r;};
+  const lines=csv.split(/\r?\n/).filter(l=>l.trim());
+  if(lines.length<2){toast('CSV vazio ou sem dados de equipamentos','warn');return;}
+  const rawHdrs=parseRow(lines[0]);
+  const hdrs=rawHdrs.map(h=>h.toLowerCase().replace(/[^a-z0-9]/g,'_').replace(/_+/g,'_'));
+
+  const find=(terms)=>hdrs.findIndex(h=>terms.some(t=>h.includes(t)));
+  const iE  = find(['equipment','equipamento','equip']);
+  const iSt = find(['status']);
+  const iA  = find(['availability','disponib','avail','disp']);
+  const iR  = find(['runtime','horas_operadas','runtime_hrs','horas']);
+  const iMB = find(['mtbf']);
+  const iMR = find(['mttr']);
+  const iF  = find(['failure','falha','failures']);
+  const iD  = find(['downtime','parada','down']);
+
+  if(iE<0){toast('❌ Coluna "Equipment" não encontrada na planilha.','err');return;}
+
+  let syncCount=0,skipCount=0;
+  lines.slice(1).forEach(line=>{
+    const row=parseRow(line);
+    const name=(row[iE]||'').trim();
+    if(!name)return;
+
+    const eq=EQUIP_LIST.find(e=>e.id===name)||EQUIP_LIST.find(e=>name.includes(e.id)||e.id.includes(name));
+    if(!eq){skipCount++;return;}
+
+    if(iA>=0&&row[iA]){
+      const v=parseFloat(row[iA].replace(',','.'));
+      if(!isNaN(v)){eq.avail=v;if(mttfData[eq.id])mttfData[eq.id].avail=v;}
+    }
+    if(iR>=0&&row[iR]){
+      const v=parseFloat(row[iR].replace(',','.'));
+      if(!isNaN(v)){
+        eq.rt=v;
+        if(mttfData[eq.id])mttfData[eq.id].h=v;
+        if(!horimSt[eq.id]||horimSt[eq.id]._fromSheet){
+          horimSt[eq.id]={ini:horimSt[eq.id]?.ini||'18:00',fim:horimSt[eq.id]?.fim||'06:00',acum:v,_fromSheet:true};
+        }
+      }
+    }
+    if(iMR>=0&&row[iMR]){
+      const v=parseFloat(row[iMR].replace(',','.'));
+      if(!isNaN(v)&&mttfData[eq.id])mttfData[eq.id].mttr=v;
+    }
+    if(iF>=0&&row[iF]){
+      const v=parseInt(row[iF]);
+      if(!isNaN(v)&&mttfData[eq.id])mttfData[eq.id].f=v;
+    } else if(iMB>=0&&row[iMB]&&mttfData[eq.id]){
+      const mtbf=parseFloat(row[iMB].replace(',','.'));
+      if(!isNaN(mtbf)&&mtbf>0&&mttfData[eq.id])mttfData[eq.id].f=Math.max(1,Math.round(mttfData[eq.id].h/mtbf));
+    }
+    if(iD>=0&&row[iD]){
+      const v=parseFloat(row[iD].replace(',','.'));
+      if(!isNaN(v)&&mttfData[eq.id])mttfData[eq.id].dt=v;
+    }
+    if(iSt>=0&&row[iSt]){
+      const st=row[iSt].toLowerCase();
+      if(st.includes('fail')||st.includes('falha')) eq.st='atencao';
+      else if(st.includes('off')||st.includes('deslig')) eq.st='off';
+      else eq.st='on';
+    }
+    syncCount++;
+  });
+
+  renderHorimetros();
+  debouncedRecalc();
+  const msg=skipCount>0?`✓ ${syncCount} sincronizados | ${skipCount} não encontrados`:`✓ ${syncCount} registros sincronizados com sucesso`;
+  toast(msg, skipCount>0?'warn':'ok');
+}
+
+function exportXL(){
+  const wb=XLSX.utils.book_new();
+  const now=new Date().toLocaleDateString('pt-BR');const turno=document.getElementById('turnoSel')?.value||'';const resp=document.querySelector('[data-key="resp"]')?.textContent||'';
+  const dsh=[['DASHBOARD OPERACIONAL — HVAC v4.3'],['Data:',now,'Turno:',turno,'Responsável:',resp],[],
+    ['EQUIPAMENTOS'],['Grupo','Ligados','Desligados','Total','Disp.%'],
+    ...Object.entries(eqData).map(([k,d])=>{const t=d.on+d.off;return[k.toUpperCase(),d.on,d.off,t,t>0?((d.on/t)*100).toFixed(1)+'%':'0%'];}),
+    [],['ACIONADOS NO TURNO'],['Equipamento','Grupo'],
+    ...[...activated].sort().map(n=>{const u=ALL_UNITS.find(x=>x.id===n);return[n,u?.grp?.toUpperCase()||'—'];})];
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(dsh),'Dashboard');
+  const bom=[['MONITORAMENTO'],['Equip.','Status','R(A)','S(A)','T(A)','T.R(°C)','T.S(°C)','T.T(°C)','Disp%']];
+  document.querySelectorAll('#bombas-tbody tr').forEach(tr=>{const c=[...tr.querySelectorAll('td')];const s=tr.querySelector('select')?.value||'off';bom.push([c[0]?.textContent?.trim(),s.toUpperCase(),c[2]?.textContent,c[3]?.textContent,c[4]?.textContent,c[5]?.textContent,c[6]?.textContent,c[7]?.textContent,c[8]?.textContent]);});
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(bom),'Monitoramento');
+  const hrm=[['HORÍMETROS'],['Equip.','Início','Fim','H.Turno','Acumulado(h)']];
+  [...activated].sort().forEach(n=>{const s=horimSt[n]||{ini:'—',fim:'—',acum:0};const h=calcH(s.ini,s.fim);hrm.push([n,s.ini,s.fim,h.toFixed(2),(s.acum+h).toFixed(0)]);});
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(hrm),'Horímetros');
+  const alt=[['ALERTAS DO TURNO'],['Hora','Equip.','Tipo','Descrição']];
+  document.querySelectorAll('#alertsList .alt-card').forEach(c=>{alt.push([c.querySelector('.alt-time')?.textContent,c.querySelector('.alt-name')?.textContent,c.dataset.type?.toUpperCase(),c.querySelector('.alt-desc')?.textContent]);});
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(alt),'Alertas');
+
+  XLSX.writeFile(wb,`Dashboard_HVAC_${now.replace(/\//g,'-')}.xlsx`);
+  markSaved();toast('✓ Excel exportado','ok');
+}
+
+function exportPDF(){
+  try{
+    const{jsPDF}=window.jspdf;const doc=new jsPDF({orientation:'landscape',format:'a4'});
+    const now=new Date().toLocaleString('pt-BR');const turno=document.getElementById('turnoSel')?.value||'';
+    const resp=document.querySelector('[data-key="resp"]')?.textContent||'';
+
+    function bg(){doc.setFillColor(7,13,26);doc.rect(0,0,297,210,'F');}
+    function pageHeader(subtitle){
+      bg();
+      doc.setTextColor(0,229,255);doc.setFont('helvetica','bold');doc.setFontSize(14);
+      doc.text('HVAC DASHBOARD v5.0 — '+subtitle,148,12,{align:'center'});
+      doc.setFontSize(9);doc.setTextColor(100,160,200);
+      doc.text(`Data: ${now}  |  Turno: ${turno}  |  Responsável: ${resp}`,148,20,{align:'center'});
+      doc.setDrawColor(0,229,255);doc.setLineWidth(0.3);doc.line(10,23,287,23);
+    }
+    function pageFooter(num){
+      doc.setDrawColor(0,229,255);doc.line(10,205,287,205);
+      doc.setTextColor(100,160,200);doc.setFontSize(8);
+      doc.text(`Gerado: ${now}  |  HVAC Dashboard v5.0  |  Página ${num}/2`,148,209,{align:'center'});
+    }
+
+    // ════════ PÁGINA 1 — ACIONADOS + HORÍMETROS DO TURNO ════════
+    pageHeader('RELATÓRIO DO TURNO');
+    let y=30;
+
+    // ── ACIONADOS NO TURNO ──
+    doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(10);
+    doc.text('ACIONADOS NO TURNO',10,y);y+=6;
+    doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(200,216,232);
+    const acts=[...activated].sort();
+    if(acts.length===0){doc.text('Nenhum equipamento acionado.',10,y);y+=5;}
+    else{acts.forEach((a,i)=>{doc.text(a,10+(i%7)*40,y+Math.floor(i/7)*5);});y+=Math.ceil(acts.length/7)*5+6;}
+
+    // ── HORÍMETROS DO TURNO ──
+    doc.setDrawColor(26,58,92);doc.line(10,y,287,y);y+=5;
+    doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(10);
+    doc.text('HORÍMETROS DO TURNO',10,y);y+=7;
+
+    const hAll=[...activated].sort();
+    const half=Math.ceil(hAll.length/2);
+    const colA=hAll.slice(0,half), colB=hAll.slice(half);
+    const xsA=[10,50,74,98,122];
+    const xsB=[150,190,214,238,262];
+    doc.setFontSize(7.5);doc.setTextColor(100,160,200);
+    ['EQUIP.','INÍCIO','FIM','TURNO','ACUM(h)'].forEach((h,i)=>{doc.text(h,xsA[i],y);if(colB.length)doc.text(h,xsB[i],y);});
+    y+=2;doc.setDrawColor(26,58,92);doc.line(10,y,287,y);y+=4;
+    doc.setFont('helvetica','normal');doc.setFontSize(7.5);
+    const rowFor=n=>{const s=horimSt[n]||{ini:'—',fim:'—',acum:0};const h=calcH(s.ini,s.fim);return [n,s.ini,s.fim,h.toFixed(1)+'h',(s.acum+h).toFixed(0)+'h'];};
+    const rowsCount=Math.max(colA.length,colB.length);
+    let hy=y;
+    for(let i=0;i<rowsCount;i++){
+      doc.setTextColor(200,216,232);
+      if(colA[i]){const v=rowFor(colA[i]);v.forEach((vv,j)=>doc.text(String(vv),xsA[j],hy));}
+      if(colB[i]){const v=rowFor(colB[i]);v.forEach((vv,j)=>doc.text(String(vv),xsB[j],hy));}
+      hy+=4.8;
+      if(hy>196){hy=196;break;}
+    }
+    // Total de horas
+    let totH=0;hAll.forEach(n=>{if(horimSt[n])totH+=calcH(horimSt[n].ini,horimSt[n].fim);});
+    hy+=2;doc.setDrawColor(26,58,92);doc.line(10,hy,287,hy);hy+=5;
+    doc.setFont('helvetica','bold');doc.setTextColor(0,229,255);doc.setFontSize(9);
+    doc.text(`TOTAL DE HORAS NO TURNO: ${totH.toFixed(1)} h  |  ${hAll.length} equipamento(s) acionado(s)`,10,hy);
+
+    pageFooter(1);
+
+    // ════════ PÁGINA 2 — MONITORAMENTO DAS BOMBAS + ALERTAS ════════
+    doc.addPage('a4','landscape');
+    pageHeader('MONITORAMENTO DO TURNO');
+    let y2=30;
+
+    doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(10);
+    doc.text('MONITORAMENTO DAS BOMBAS',10,y2);y2+=7;
+
+    const bCols=['EQUIPAMENTO','STATUS','R (A)','S (A)','T (A)','Cabo R (°C)','Cabo S (°C)','Cabo T (°C)','DISP %'];
+    const bXs=[10,52,82,97,112,127,152,177,202];
+    doc.setFontSize(7.5);doc.setTextColor(100,160,200);
+    bCols.forEach((h,i)=>doc.text(h,bXs[i],y2));y2+=2;
+    doc.setDrawColor(26,58,92);doc.line(10,y2,287,y2);y2+=4;
+
+    const pumpUnitsAll=ALL_UNITS.filter(u=>['bags','bagp','bac'].includes(u.grp)&&activated.has(u.id));
+    doc.setFont('helvetica','normal');
+    pumpUnitsAll.forEach(u=>{
+      if(y2>150)return;
+      const rs=bombaRowState[u.id]||{r:'—',s:'—',t:'—',tr:'—',ts:'—',tt:'—',st:'on'};
+      const st=rs.st||'on';
+      const stLbl=st==='on'?'ON':st==='atencao'?'ATENCAO':'OFF';
+      const eq=EQUIP_LIST.find(x=>x.id===u.id)||{avail:100};
+      const vals=[u.id,stLbl,rs.r||'—',rs.s||'—',rs.t||'—',rs.tr||'—',rs.ts||'—',rs.tt||'—',eq.avail+'%'];
+      vals.forEach((v,i)=>{
+        if(i===1){
+          if(st==='on') doc.setTextColor(57,255,20);
+          else if(st==='atencao') doc.setTextColor(255,215,0);
+          else doc.setTextColor(255,34,68);
+        } else if(i>=5&&i<=7){
+          const n=parseFloat(v);
+          if(n>=70) doc.setTextColor(255,100,0);
+          else if(n>=50) doc.setTextColor(255,215,0);
+          else doc.setTextColor(200,216,232);
+        } else if(i===8){
+          doc.setTextColor(57,255,20);
+        } else {
+          doc.setTextColor(200,216,232);
+        }
+        doc.text(String(v),bXs[i],y2);
+      });
+      y2+=5;
+    });
+
+    y2+=5;
+
+    if(y2<200){
+      doc.setDrawColor(26,58,92);doc.line(10,y2,287,y2);y2+=6;
+      doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(10);
+      doc.text('ALERTAS DO TURNO',10,y2);y2+=7;
+
+      const altCards=document.querySelectorAll('#alertsList .alt-card');
+      if(altCards.length===0){
+        doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(100,160,200);
+        doc.text('Nenhum alerta registrado no turno.',10,y2);y2+=6;
+      } else {
+        doc.setFontSize(7.5);doc.setTextColor(100,160,200);
+        ['TIPO','EQUIPAMENTO','HORA','DESCRIÇÃO'].forEach((h,i)=>doc.text(h,[10,40,80,110][i],y2));
+        y2+=2;doc.setDrawColor(26,58,92);doc.line(10,y2,287,y2);y2+=4;
+
+        const typeLabels={temp:'TEMPERATURA',volt:'ELÉTRICO',stop:'PARADA',mec:'MECÂNICO'};
+        const typeColors={temp:[255,80,0],volt:[255,215,0],stop:[255,34,68],mec:[100,100,255]};
+
+        altCards.forEach(card=>{
+          if(y2>198)return;
+          const type=card.dataset.type||'stop';
+          const name=card.querySelector('.alt-name')?.textContent||'—';
+          const time=card.querySelector('.alt-time')?.textContent||'—';
+          const desc=card.querySelector('.alt-desc')?.textContent||'—';
+          const lbl=typeLabels[type]||type.toUpperCase();
+          const col=typeColors[type]||[200,216,232];
+
+          doc.setFont('helvetica','bold');doc.setFontSize(7.5);
+          doc.setTextColor(col[0],col[1],col[2]);doc.text(lbl,10,y2);
+
+          doc.setFont('helvetica','normal');
+          doc.setTextColor(255,255,255);doc.text(name,40,y2);
+          doc.setTextColor(160,180,200);doc.text(time,80,y2);
+          doc.setTextColor(200,216,232);
+          const descTrunc=desc.length>90?desc.substring(0,88)+'...':desc;
+          doc.text(descTrunc,110,y2);
+          y2+=5;
+        });
+      }
+    }
+
+    pageFooter(2);
+
+    doc.save(`HVAC_Relatorio_${new Date().toISOString().slice(0,10)}.pdf`);
+    toast('✓ PDF exportado (2 páginas: Horímetros + Monitoramento)','ok');
+  }catch(e){toast('Erro ao gerar PDF: '+e.message,'err');}
+}
+
+function importXL(e){
+  const file=e.target.files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=ev=>{try{
+    const wb=XLSX.read(ev.target.result,{type:'binary'});
+    const ds=wb.Sheets['Dashboard'];
+    if(ds){
+      const rows=XLSX.utils.sheet_to_json(ds,{header:1});
+      const si=rows.findIndex(r=>r[0]==='EQUIPAMENTOS');
+      if(si>=0){
+        const grps=['bags','bagp','bac','ch1','ch2','ta','ur'];
+        grps.forEach((id,i)=>{const row=rows[si+2+i];if(row&&row[1]!==undefined&&eqData[id]){eqData[id].on=parseInt(row[1])||0;eqData[id].off=parseInt(row[2])||0;updateEqDisplay(id);}});
+      }
+    }
+    const hr=wb.Sheets['Horímetros'];
+    if(hr){const rows=XLSX.utils.sheet_to_json(hr,{header:1});const hi=rows.findIndex(r=>r[0]==='Equip.');if(hi>=0){rows.slice(hi+1).forEach(row=>{if(row[0]){activated.add(row[0]);horimSt[row[0]]={ini:row[1]||'18:00',fim:row[2]||'06:00',acum:parseFloat(row[4])||0};}});buildAcionGrid();renderHorimetros();}}
+    debouncedRecalc();markSaved();toast('✓ Excel importado','ok');e.target.value='';
+  }catch(err){toast('Erro ao importar: '+err.message,'err');}};
+  reader.readAsBinaryString(file);
+}
+
+function toast(msg,type=''){const t=document.getElementById('toast');t.textContent=msg;t.className='toast '+(type==='ok'?'ok':type==='err'?'err':type==='warn'?'warn':'');t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),4500);}
+
+function init(){
+  if(localStorage.getItem('hvac_theme')==='light') document.body.classList.add('light');
+
+  try{
+    const saved=JSON.parse(localStorage.getItem('hvac_state')||'null');
+    if(saved&&Date.now()-saved.ts<86400000){
+      if(saved.activatedArr) saved.activatedArr.forEach(id=>activated.add(id));
+      if(saved.eqData) Object.keys(saved.eqData).forEach(k=>{if(eqData[k]){eqData[k].on=saved.eqData[k].on;eqData[k].off=saved.eqData[k].off;}});
+      if(saved.horimSt) Object.assign(horimSt,saved.horimSt);
+    }
+  }catch(e){}
+
+  buildBombasTable();
+
+  Object.keys(eqData).forEach(id=>drawDonut('dn-'+id,eqData[id].on,eqData[id].on+eqData[id].off,eqData[id].c));
+  updateDistrib();
+
+  drawSpark('sp-bombas',rnd(15,4,12),'#39ff14');drawSpark('sp-ch',rnd(3,1,12),'#00e5ff');
+  drawSpark('sp-disp',rnd(96,4,12),'#00bfa5');drawSpark('sp-alrm',rnd(2,2,12),'#ffd700');
+  drawSpark('sp-acion',rnd(12,5,12),'#cc44ff');
+
+  buildAcionGrid();
+  renderHorimetros();
+  debouncedRecalc();
+
+  const now=new Date();
+  document.getElementById('hdrData').textContent=now.toLocaleDateString('pt-BR');
+  document.getElementById('footDate').textContent=now.toLocaleString('pt-BR');
+
+  setTimeout(()=>{try{drawTempChart();}catch(e){}},1000);
+
+  setTimeout(()=>{const lo=document.getElementById('loadingOverlay');lo.classList.add('hide');setTimeout(()=>lo.style.display='none',300);},800);
+
+  toast('HVAC v5.0 — Controle de Acionamento Bombas & Chillers | Equilíbrio de Horas','ok');
+}
+
+window.addEventListener('resize',()=>{try{drawTempChart();}catch(e){}});
+
+init();
+</script>
+</body>
+</html>
